@@ -3,6 +3,7 @@ import os
 import pandas as pd
 import numpy as np
 from datetime import datetime
+from pathlib import Path
 
 
 # Read files
@@ -108,16 +109,22 @@ Merged["FIFO Status"] = np.where(
 Merged=Merged.rename(columns={"Area": "MRP Area"})
 Merged=Merged[["Material", "Min GR Date Stock", "Max GR Date LT24", "FIFO Status", "User", "Source Storage Type", "Source Storage Bin", "Project", "MRP Code", "MRP Area","Report Date"]]
 
-# Convert dates to date-only format for better Excel display (optional)
-Merged["Min GR Date Stock"] = Merged["Report Date"].dt.date
+# Convert dates to date-only format (this part is already correct)
+Merged["Min GR Date Stock"] = Merged["Min GR Date Stock"].dt.date
 Merged["Max GR Date LT24"] = Merged["Max GR Date LT24"].dt.date
 Merged["Report Date"] = Merged["Report Date"].dt.date
 
+# Target folder
+output_folder = Path(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\FIFO_Report")
+output_folder.mkdir(parents=True, exist_ok=True)
 
-# Export (DON'T assign back to Merged)
-Merged.to_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\FIFO_Analysis.xlsx", index=False)
+# ✅ DATE ONLY for filename (ddmmyy)
+date_str = datetime.today().strftime("%d%m%y")
+output_file = output_folder / f"FIFO_{date_str}.xlsx"
 
-# Output checks
-print("Rows after filter (Merged):", len(Merged))
-print(Merged.head(5))
-print(Merged["FIFO Status"].value_counts(dropna=False))
+# Save
+Merged.to_excel(output_file, index=False)
+
+print("✅ File saved to:", output_file)
+print("Exists:", output_file.exists())
+print("Size:", output_file.stat().st_size)
