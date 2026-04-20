@@ -1,11 +1,18 @@
+
+import os
 import pandas as pd
 import numpy as np
+from datetime import datetime
+
 
 # Read files
 LX02 = pd.read_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\BinStock.xlsx")
 LT22 = pd.read_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\LT24.xlsx")
 Projects = pd.read_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\Parameters\Parameters.xlsx", sheet_name="data")
 MRP_Controller = pd.read_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\Parameters\Parameters.xlsx", sheet_name="Sheet1")
+
+created_ts=os.path.getctime(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\BinStock.xlsx")
+created_dt=datetime.fromtimestamp(created_ts)
 
 # ---- LX02 cleanup ----
 LX02["GR Date"] = pd.to_datetime(LX02["GR Date"], errors="coerce", dayfirst=True)
@@ -18,6 +25,7 @@ LX02 = LX02[~LX02["Storage Type"].isin(["100", "ZIS"])]
 
 LX02 = LX02.groupby("Material", as_index=False)["GR Date"].min()
 LX02 = LX02.rename(columns={"GR Date": "Min GR Date Stock"})
+LX02["Report Date"] = created_dt
 
 # ---- LT22 cleanup ----
 LT22["Dest.Storage Bin"] = LT22["Dest.Storage Bin"].astype(str).str.strip().str.upper()
@@ -36,7 +44,7 @@ LT22 = (
     .groupby(["Material", "User", "Source Storage Type", "Source Storage Bin"], as_index=False)["GR Date"]
     .max()
 )
-LT22 = LT22.rename(columns={"GR Date": "Max GR Date LT22"})
+LT22 = LT22.rename(columns={"GR Date": "Max GR Date LT24"})
 
 # ---- Parameters cleanup ----
 Projects["Material"] = Projects["Material"].astype(str).str.strip().str.upper()
@@ -84,17 +92,27 @@ Merged = pd.merge(Merged, Area, left_on="MRP Controller", right_on="MRP Code", h
 
 # ---- FIFO Status ----
 Merged["Min GR Date Stock"] = pd.to_datetime(Merged["Min GR Date Stock"], errors="coerce")
-Merged["Max GR Date LT22"] = pd.to_datetime(Merged["Max GR Date LT22"], errors="coerce")
+Merged["Max GR Date LT24"] = pd.to_datetime(Merged["Max GR Date LT24"], errors="coerce")
 
 Merged["FIFO Status"] = np.where(
-    Merged["Min GR Date Stock"].notna() & Merged["Max GR Date LT22"].notna(),
+    Merged["Min GR Date Stock"].notna() & Merged["Max GR Date LT24"].notna(),
     np.where(
-        Merged["Min GR Date Stock"] < Merged["Max GR Date LT22"],
+        Merged["Min GR Date Stock"] < Merged["Max GR Date LT24"],
         "FIFO Not Respected",
         "FIFO Respected"
     ),
     "Missing Date"
 )
+
+# Final cleanup and formatting
+Merged=Merged.rename(columns={"Area": "MRP Area"})
+Merged=Merged[["Material", "Min GR Date Stock", "Max GR Date LT24", "FIFO Status", "User", "Source Storage Type", "Source Storage Bin", "Project", "MRP Code", "MRP Area","Report Date"]]
+
+# Convert dates to date-only format for better Excel display (optional)
+Merged["Min GR Date Stock"] = Merged["Report Date"].dt.date
+Merged["Max GR Date LT24"] = Merged["Max GR Date LT24"].dt.date
+Merged["Report Date"] = Merged["Report Date"].dt.date
+
 
 # Export (DON'T assign back to Merged)
 Merged.to_excel(r"Z:\_SAP_\Marcela\PowerBI\Data\FIFO\FIFO_Analysis.xlsx", index=False)
